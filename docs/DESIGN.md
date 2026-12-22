@@ -67,8 +67,8 @@ Every page shares `app/(app)/layout.tsx`, which is the `dashboard-01` frame:
 - `SiteHeader`: sidebar toggle, title, the ⌘K search (`CommandMenu`: pages and every market by symbol,
   protocol or chain), a status badge (sample data, platform healthy, degraded, unreachable) and the theme
   toggle.
-- `StatusBanner`: a shadcn Alert while the numbers cannot be trusted: sample data (no key) or draft (brief
-  not signed off). Renders nothing once the config says live.
+- `StatusBanner`: a shadcn Alert while the numbers cannot be trusted: sample data (no key) or draft (the
+  owner has not approved the numbers for sharing). Renders nothing once the config says live.
 - The page's own content, then `SiteFooter` with the provenance sentence and the as-of date.
 - While a page's data loads, Next streams its `loading.tsx`: shadcn Skeletons in the same shape as the
   page (header lines, cards, chart, table rows). Every route has one.
@@ -211,7 +211,7 @@ Leads go to `app/api/gate/route.ts` (kit file). With `BEEHIIV_API_KEY` and `BEEH
 project it subscribes them to the Datum Labs list directly, name and occupation as custom fields and the
 dashboard as `utm_source`; without those it forwards to the website's own gate route (`GATE_FORWARD_URL`,
 default `https://www.datumlab.xyz/api/gate`), so every dashboard feeds the one list with no extra keys. The
-smoke test covers both states of the gate; the other route tests run signed in.
+smoke test covers both states of the gate, and on a dashboard with the gate off it checks that every page is open; the other route tests run signed in.
 
 ## 6. Adding what a page needs
 

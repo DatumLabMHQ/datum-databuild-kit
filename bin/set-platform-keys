@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Sets the platform keys on the Datum Labs Cloudflare Workers, read from ~/.config/datum/.env.
+
+  bin/set-platform-keys --check   say what would be set, change nothing
+  bin/set-platform-keys           set them
+
+datum-api gets its access keys and the READ-ONLY database login (datum_reader) in one step, so it is never
+open to the public with data behind it. Each dashboard gets the key it reads datum-api with. No value is printed.
+Sign in first: npx cf auth login, as datumlabss@gmail.com."""
+import json, re, subprocess, sys
+from pathlib import Path
+from urllib.parse import urlparse
+
+ACCOUNT = 'c9bf3d8e875ffe933a9bf895695e0fd1'  # Datum Labs
+CF = Path.home() / 'british-stablecoins/node_modules/.bin/cf'
+DASHBOARDS = ['robinhood-lending', 'rwa-terminal-dashboard', 'morpho-terminal-dashboard', 'sui-lending-dashboard', 'aave-dashboard-next', 'centrifuge-rwa-next']
+ENV = Path.home() / '.config/datum/.env'
+
+env = {}
+for line in ENV.read_text().splitlines():
+    m = re.match(r'\s*(?:export\s+)?([A-Z0-9_]+)=(.*)$', line)
+    if m: env[m[1]] = m[2].strip().strip('"\'')
+missing = [k for k in ('DATUM_API_KEY', 'DATUM_MCP_API_KEY', 'PLATFORM_READONLY_URL') if not env.get(k)]
+if missing: sys.exit(f'missing from {ENV}: ' + ', '.join(missing))
+role = urlparse(env['PLATFORM_READONLY_URL']).username
+if role != 'datum_reader': sys.exit(f'PLATFORM_READONLY_URL signs in as {role}, not the read-only datum_reader. Stopped.')
+if not CF.exists(): sys.exit(f'{CF} is missing: run npm install in ~/british-stablecoins')
+
+who = subprocess.run([CF, 'auth', 'whoami'], capture_output=True, text=True).stdout
+if ACCOUNT not in who: sys.exit('Not signed in to the Datum Labs Cloudflare account. Run: cd ~/british-stablecoins && npx cf auth login')
+
+plan = {'datum-api': {'DATUM_API_KEYS': env['DATUM_API_KEY'] + ',' + env['DATUM_MCP_API_KEY'], 'DATABASE_URL': env['PLATFORM_READONLY_URL']}}
+plan |= {d: {'DATUM_API_KEY': env['DATUM_API_KEY']} for d in DASHBOARDS}
+check, failed = '--check' in sys.argv, 0
+for worker, secrets in plan.items():
+    if check: print(f'would set on {worker}: ' + ', '.join(secrets)); continue
+    body = json.dumps({'secrets': {n: {'name': n, 'type': 'secret_text', 'text': v} for n, v in secrets.items()}})
+    r = subprocess.run([CF, 'workers', 'secrets', 'bulk-edit', '--worker', worker, '--body', body], capture_output=True, text=True)
+    out = r.stdout + r.stderr
+    for v in secrets.values(): out = out.replace(v, '[hidden]')
+    ok = r.returncode == 0 and '"error"' not in out
+    print(('set on ' if ok else 'FAILED on ') + worker + ': ' + ', '.join(secrets) + ('' if ok else '\n' + out[-400:]))
+    if not ok:
+        failed += 1
+        if worker == 'datum-api': sys.exit('Stopped: the dashboards need datum-api first.')
+sys.exit(1 if failed else 0)
