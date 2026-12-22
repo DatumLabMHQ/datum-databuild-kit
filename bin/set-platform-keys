@@ -6,7 +6,7 @@
 
 datum-api gets its access keys and the READ-ONLY database login (datum_reader) in one step, so it is never
 open to the public with data behind it. Each dashboard gets the key it reads datum-api with. No value is printed.
-Sign in first: npx cf auth login, as datumlabss@gmail.com."""
+Sign in to the Datum Labs Cloudflare account first: npx cf auth login."""
 import json, re, subprocess, sys
 from pathlib import Path
 from urllib.parse import urlparse
