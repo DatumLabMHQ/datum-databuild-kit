@@ -3,6 +3,10 @@
 // one line, and the first row of every table opens. It reads the navigation from the page, so a dashboard
 // adds pages without touching it. Kit file: changed in the kit, copied forward by `datum sync`.
 import { expect, test, type Page } from '@playwright/test';
+import { config } from '../datum.config';
+
+// On unless the config turns it off, the same default as components/gate.tsx.
+const GATED = (config as { gate?: { enabled?: boolean } }).gate?.enabled ?? true;
 
 const LEAKS = /\bNaN\b|\bundefined\b|\bInfinity\b|\$-|\[object Object\]/;
 const SIGNED_IN = () => localStorage.setItem('datum_gate_unlocked', '1');
@@ -46,7 +50,25 @@ test('every page in the sidebar renders clean, and the first row of each table o
   }
 });
 
+test('with the gate off, every page is open to a reader who never signed in', async ({ page }) => {
+  test.skip(GATED, 'this dashboard has the gate on');
+  await page.goto('/');
+  const nav = await page.$$eval('[data-slot=sidebar-menu-button][href^="/"]', (as) => Array.from(new Set(as.map((a) => a.getAttribute('href') as string))));
+  expect(nav.length, 'nav entries').toBeGreaterThanOrEqual(2);
+  for (const path of nav) {
+    await page.goto(path);
+    // The gate only acts once React has taken over the page, so wait for that and give its effects a moment.
+    await page.waitForFunction(() => { const el = document.querySelector('[data-slot=page]'); return !!el && Object.keys(el).some((k) => k.startsWith('__react')); });
+    await page.waitForTimeout(250);
+    await expect(page.getByRole('dialog'), `${path} no dialog`).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 }).first(), `${path} h1`).toBeVisible();
+    await expect(page.locator('main div[inert]'), `${path} nothing inert`).toHaveCount(0);
+    expect(await page.$eval('[data-slot=page]', (e) => getComputedStyle(e).filter), `${path} not blurred`).toBe('none');
+  }
+});
+
 test('the overview is open, the rest gates, and signing in holds', async ({ page, request }) => {
+  test.skip(!GATED, 'this dashboard has the gate off');
   await page.goto('/');
   await expect(page.getByRole('dialog'), 'overview opens without a dialog').toHaveCount(0);
   const nav = await page.$$eval('[data-slot=sidebar-menu-button][href^="/"]', (as) => as.map((a) => a.getAttribute('href') as string).filter((h) => h !== '/'));

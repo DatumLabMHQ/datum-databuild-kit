@@ -11,7 +11,8 @@ Every product goes through five gates, in this order, and the kit enforces the f
 3. **Door.** Nothing per product; the API and MCP read the registry.
 4. **Page.** `new dashboard`, then the pages.
 5. **Verify.** `bin/datum check <slug>` must print READY: brief signed, descriptor present, every resource the
-   page reads present in the registry, platform health ok, and a reconciliation row in the divergence log.
+   page reads present in the registry, platform health ok, and a reconciliation row in the divergence log. A dashboard with
+   `dataSource: 'dashboard'` does not read the platform, so platform health is not checked for it.
    Only then is a page embedded, linked or shared. Until then its config carries `status: 'draft'` and the
    page says so.
 

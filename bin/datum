@@ -36,7 +36,8 @@ def new_brief(a):
     print(f'answer the questions with the owner, capture the ground truth, then change Status to "signed off by <name> on <date>".')
 
 def check(a):
-    """Readiness gate: brief signed, descriptor present, resources exist, platform fresh, reconciliation logged."""
+    """Readiness gate: brief signed, descriptor present, resources exist, platform fresh, reconciliation logged.
+    A dashboard with `dataSource: 'dashboard'` reads its own sources, so platform freshness is not checked for it."""
     slug = slugify(a.slug); problems = []
     context, api = need('datum-context'), need('datum-api')
     dash = ROOT / slug / 'datum.config.ts'
@@ -54,8 +55,9 @@ def check(a):
         reg = (api / 'src' / 'lib' / 'registry.ts').read_text()
         for prod, rname in re.findall(r"product:\s*'([a-z0-9_]+)',\s*name:\s*'([a-z0-9_-]+)'", cfg):
             if not re.search(rf"product: '{prod}', name: '{rname}'", reg): problems.append(f'resource {prod}/{rname} is not in the datum-api registry')
+    own_data = re.search(r"^\s*dataSource:\s*'dashboard'", cfg, re.M)
     key = os.environ.get('DATUM_API_KEY')
-    if not key:
+    if not key and not own_data:
         # The durable key lives in ~/.config/datum/.env; read only the two names this check needs.
         envf = Path.home() / '.config' / 'datum' / '.env'
         if envf.exists():
@@ -63,13 +65,15 @@ def check(a):
                 k, _, v = line.partition('=')
                 if k.strip() in ('DATUM_API_KEY', 'DATUM_API_URL') and v.strip(): os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
         key = os.environ.get('DATUM_API_KEY')
-    if key:
+    if own_data: print(f'{slug}: reads its own sources, platform health not checked')
+    elif key:
         import json, ssl, urllib.request
         ctx = ssl.create_default_context()
         try:
             import certifi; ctx = ssl.create_default_context(cafile=certifi.where())
         except ImportError: pass
-        req = urllib.request.Request((os.environ.get('DATUM_API_URL') or 'https://datum-api.datumlabs.workers.dev') + '/api/v1/health', headers={'x-api-key': key})
+        # Cloudflare refuses Python's default User-Agent with a 403, so send our own.
+        req = urllib.request.Request((os.environ.get('DATUM_API_URL') or 'https://datum-api.datumlabs.workers.dev') + '/api/v1/health', headers={'x-api-key': key, 'User-Agent': 'datum-kit'})
         try:
             h = json.load(urllib.request.urlopen(req, timeout=30, context=ctx))
             if not h.get('ok'): problems.append('platform health not ok: ' + '; '.join(h.get('problems', [])[:3]))
